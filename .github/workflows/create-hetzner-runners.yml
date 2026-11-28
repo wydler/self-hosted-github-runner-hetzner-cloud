@@ -37,6 +37,9 @@ env:
           - cpx22
           - cpx32
           - cpx42
+          - ccx23
+          - ccx33
+          - ccx43
           - cax21
           - cax31
         default: "cx33"
