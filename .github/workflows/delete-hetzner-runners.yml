@@ -31,6 +31,20 @@ concurrency:
         description: Number of runners to delete, or 'all'
         required: true
         default: "1"
+      os:
+        type: choice
+        description: Operating system label to match when filtering
+        required: true
+        options:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-26.04
+        default: ubuntu-24.04
+      filter_by_os_label:
+        type: boolean
+        description: Only delete runners with a label matching the selected OS
+        required: true
+        default: false
   workflow_call:
     inputs:
       exact_runner:
@@ -49,6 +63,14 @@ concurrency:
         type: string
         required: false
         default: "1"
+      os:
+        type: string
+        required: false
+        default: "ubuntu-24.04"
+      filter_by_os_label:
+        type: boolean
+        required: false
+        default: false
       runner_name:
         type: string
         required: false
@@ -218,6 +240,8 @@ jobs:
           INPUT_RUNNER_NAME: ${{ inputs.runner_name }}
           INPUT_SERVER_ID: ${{ inputs.server_id }}
           EXACT_RUNNER_MODE: ${{ inputs.exact_runner }}
+          FILTER_BY_OS_LABEL: ${{ inputs.filter_by_os_label }}
+          OS_LABEL: ${{ inputs.os }}
         # Validates runner/server mappings and selects the requested deletion matrix.
         run: |
           # Make command failures and unset variables fail this script.
@@ -252,13 +276,25 @@ jobs:
             exit_with_failure "GitHub runners response is missing a runners array."
           fi
 
-          # Start an empty deletion matrix and track duplicate server references.
-          matrix='[]'
-          declare -A seen_server_ids=()
+          if [[ "$FILTER_BY_OS_LABEL" == "true" && -z "$OS_LABEL" ]]; then
+            exit_with_failure "os must not be empty when filter_by_os_label is enabled."
+          fi
 
-          # Keep only runners carrying the Hetzner server ID label.
-          if ! managed_runners=$(jq -c '.runners[] | select(any(.labels[]?; (.name? // "") | startswith("server_id=")))' runners.json); then
+          # Start an empty deletion matrix.
+          matrix='[]'
+
+          # Keep managed runners and optionally filter by OS label.
+          if ! managed_runners=$(jq -c --arg filter "$FILTER_BY_OS_LABEL" --arg os "$OS_LABEL" '
+            .runners[]
+            | select(any(.labels[]?; (.name? // "") | startswith("server_id=")))
+            | select($filter != "true" or any(.labels[]?; (.name? // "" | ascii_downcase) == ($os | ascii_downcase)))
+          ' runners.json); then
             exit_with_failure "Could not identify runners with Hetzner server ID labels."
+          fi
+
+          # Fail explicitly when the requested OS label matches no managed runners.
+          if [[ "$FILTER_BY_OS_LABEL" == "true" && -z "$managed_runners" ]]; then
+            exit_with_failure "No Hetzner-managed runners found with label '$OS_LABEL'."
           fi
 
           if [[ -n "$managed_runners" ]]; then
@@ -296,10 +332,10 @@ jobs:
               fi
 
               # Prevent two GitHub runners from targeting the same Hetzner server.
-              if [[ -n "${seen_server_ids[$server_id]+x}" ]]; then
+              if ! jq -e --arg label "server_id=$server_id" \
+                '[.runners[] | select(any(.labels[]?; .name? == $label))] | length == 1' runners.json > /dev/null; then
                 exit_with_failure "Hetzner server $server_id is associated with more than one runner."
               fi
-              seen_server_ids[$server_id]=1
 
               # Confirm that the Hetzner server exists and its name matches the runner.
               if ! server_info=$(hcloud server describe "$server_id" --output json 2>&1); then
