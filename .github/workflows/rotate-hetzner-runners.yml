@@ -33,6 +33,11 @@ concurrency:
           - ubuntu-24.04
           - ubuntu-26.04
         default: ubuntu-24.04
+      filter_by_os_label:
+        type: boolean
+        description: Only replace runners with a label matching the selected OS
+        required: true
+        default: false
       server_type:
         type: choice
         description: Hetzner Cloud server type
@@ -136,6 +141,8 @@ jobs:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN_GHSHR_RW }}
           RUNNER_SCOPE: ${{ inputs.runner_scope }}
           RUNNER_GROUP: ${{ inputs.runner_group }}
+          FILTER_BY_OS_LABEL: ${{ inputs.filter_by_os_label }}
+          OS_LABEL: ${{ inputs.os }}
           GH_OWNER: ${{ github.repository_owner }}
           GH_REPOSITORY: ${{ github.repository }}
         run: |
@@ -194,8 +201,11 @@ jobs:
             || fail "GitHub runners response is invalid."
 
           old_matrix='[]'
-          declare -A seen_server_ids=()
-          managed=$(jq -c '.runners[] | select(any(.labels[]?; (.name? // "") | startswith("server_id=")))' runners.json) \
+          managed=$(jq -c --arg filter "$FILTER_BY_OS_LABEL" --arg os "$OS_LABEL" '
+            .runners[]
+            | select(any(.labels[]?; (.name? // "") | startswith("server_id=")))
+            | select($filter != "true" or any(.labels[]?; (.name? // "" | ascii_downcase) == ($os | ascii_downcase)))
+          ' runners.json) \
             || fail "Could not identify Hetzner-managed runners."
 
           if [[ -n "$managed" ]]; then
@@ -212,9 +222,9 @@ jobs:
                 || fail "Could not read the server ID for '$runner'."
               [[ "$server_id" =~ ^[1-9][0-9]*$ ]] \
                 || fail "Runner '$runner' has an invalid server ID."
-              [[ -z "${seen_server_ids[$server_id]+x}" ]] \
+              jq -e --arg label "server_id=$server_id" \
+                '[.runners[] | select(any(.labels[]?; .name? == $label))] | length == 1' runners.json >/dev/null \
                 || fail "Hetzner server $server_id is associated with multiple runners."
-              seen_server_ids[$server_id]=1
 
               jq -e 'has("busy") and (.busy | type == "boolean")' <<< "$runner_json" >/dev/null \
                 || fail "Could not read busy status for '$runner'."
@@ -232,6 +242,9 @@ jobs:
                 '. + [{runner: $runner, server_id: $server_id, runner_id: $runner_id}]' <<< "$old_matrix")
             done <<< "$managed"
           else
+            if [[ "$FILTER_BY_OS_LABEL" == "true" ]]; then
+              fail "No Hetzner-managed runners found with label '$OS_LABEL'."
+            fi
             echo "::error::No Hetzner-managed runners found. Use https://github.com/${GH_REPOSITORY}/actions/workflows/create-hetzner-runners.yml to create the initial runners."
             exit 1
           fi
