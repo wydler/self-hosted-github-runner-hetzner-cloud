@@ -96,6 +96,7 @@ Manuell per `workflow_dispatch`.
 | `confirm_rotation` | Bestätigung, dass alte Runner nach erfolgreichem Ersatz gelöscht werden | `false` |
 | `location` | Hetzner-Region | `fsn1` |
 | `os` | Betriebssystem-Snapshot | `ubuntu-24.04` |
+| `filter_by_os_label` | Nur Runner mit einem Label passend zu `os` ersetzen | `false` |
 | `server_type` | Hetzner-Servertyp | `cx33` |
 | `runner_scope` | `repo` oder `org` | `org` |
 | `runner_group` | Runner-Gruppe (nur bei Scope `org`; bei `repo` nicht verwendet) | `Default` |
@@ -105,7 +106,7 @@ Manuell per `workflow_dispatch`.
 
 ### Ablauf
 1. Prüft, dass `confirm_rotation` auf `true` gesetzt wurde.
-2. Sammelt vorhandene, von diesem Projekt verwaltete Runner mit `server_id`-Labels.
+2. Sammelt vorhandene, von diesem Projekt verwaltete Runner mit `server_id`-Labels und filtert sie optional nach dem `os`-Label.
 3. Validiert, dass jede Runner-Server-Korrelation eindeutig ist.
 4. Ermittelt automatisch die Anzahl der validierten alten Runner und erstellt genau so viele neue Runner.
 5. Sucht den neuesten passenden Hetzner Snapshot und den SSH-Key anhand des Namens.
@@ -116,6 +117,8 @@ Manuell per `workflow_dispatch`.
 
 ### Wichtig
 - Rotation ist nur mit expliziter Bestätigung möglich.
+- Bei aktiviertem `filter_by_os_label` werden nur Runner mit einem GitHub-Label ersetzt, das dem Wert von `os` entspricht (ohne Beachtung der Groß-/Kleinschreibung). Werden keine passenden Runner gefunden, schlägt der Workflow fehl.
+- `os` wird neuen Runnern nicht automatisch als GitHub-Label hinzugefügt. Falls gewünscht, muss es über `runner_labels` gesetzt werden.
 - Jeder validierte, verwaltete Runner wird genau durch einen neuen Runner ersetzt.
 - Alte Runner werden erst gelöscht, wenn sie nicht mehr aktiv sind.
 - Der Workflow arbeitet mit einem Matrix-Pattern für neue und alte Runner.
