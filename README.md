@@ -137,11 +137,11 @@ Manuell per `workflow_dispatch` oder als wiederverwendbarer Workflow per `workfl
 
 | Input | Beschreibung | Standard |
 |---|---|---|
-| `runner_scope` | `repo` oder `org` | `org` |
-| `runner_group` | Runner-Gruppe (nur bei Scope `org`; bei `repo` nicht verwendet) | `Default` |
-| `runner_count` | Anzahl der zu löschenden Runner oder `all` für alle validierten Hetzner-Runner | `1` |
 | `os` | GitHub-Label des Betriebssystems für die optionale Filterung | `ubuntu-24.04` |
 | `filter_by_os_label` | Nur Runner mit einem Label passend zu `os` löschen | `false` |
+| `runner_count` | Anzahl der zu löschenden Runner oder `all` für alle validierten Hetzner-Runner | `1` |
+| `runner_scope` | `repo` oder `org` | `org` |
+| `runner_group` | Runner-Gruppe (nur bei Scope `org`; bei `repo` nicht verwendet) | `Default` |
 
 ### Ablauf
 1. Erstellt für den ausgewählten Scope ein GitHub App Token.
