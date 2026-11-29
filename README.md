@@ -96,6 +96,7 @@ Manuell per `workflow_dispatch`.
 | `confirm_rotation` | Bestätigung, dass alte Runner nach erfolgreichem Ersatz gelöscht werden | `false` |
 | `location` | Hetzner-Region | `fsn1` |
 | `os` | Betriebssystem-Snapshot | `ubuntu-24.04` |
+| `filter_by_os_label` | Nur Runner mit einem Label passend zu `os` ersetzen | `false` |
 | `server_type` | Hetzner-Servertyp | `cx33` |
 | `runner_scope` | `repo` oder `org` | `org` |
 | `runner_group` | Runner-Gruppe (nur bei Scope `org`; bei `repo` nicht verwendet) | `Default` |
@@ -105,7 +106,7 @@ Manuell per `workflow_dispatch`.
 
 ### Ablauf
 1. Prüft, dass `confirm_rotation` auf `true` gesetzt wurde.
-2. Sammelt vorhandene, von diesem Projekt verwaltete Runner mit `server_id`-Labels.
+2. Sammelt vorhandene, von diesem Projekt verwaltete Runner mit `server_id`-Labels und filtert sie optional nach dem `os`-Label.
 3. Validiert, dass jede Runner-Server-Korrelation eindeutig ist.
 4. Ermittelt automatisch die Anzahl der validierten alten Runner und erstellt genau so viele neue Runner.
 5. Sucht den neuesten passenden Hetzner Snapshot und den SSH-Key anhand des Namens.
@@ -116,6 +117,8 @@ Manuell per `workflow_dispatch`.
 
 ### Wichtig
 - Rotation ist nur mit expliziter Bestätigung möglich.
+- Bei aktiviertem `filter_by_os_label` werden nur Runner mit einem GitHub-Label ersetzt, das dem Wert von `os` entspricht (ohne Beachtung der Groß-/Kleinschreibung). Werden keine passenden Runner gefunden, schlägt der Workflow fehl.
+- `os` wird neuen Runnern nicht automatisch als GitHub-Label hinzugefügt. Falls gewünscht, muss es über `runner_labels` gesetzt werden.
 - Jeder validierte, verwaltete Runner wird genau durch einen neuen Runner ersetzt.
 - Alte Runner werden erst gelöscht, wenn sie nicht mehr aktiv sind.
 - Der Workflow arbeitet mit einem Matrix-Pattern für neue und alte Runner.
@@ -134,14 +137,16 @@ Manuell per `workflow_dispatch` oder als wiederverwendbarer Workflow per `workfl
 
 | Input | Beschreibung | Standard |
 |---|---|---|
+| `os` | GitHub-Label des Betriebssystems für die optionale Filterung | `ubuntu-24.04` |
+| `filter_by_os_label` | Nur Runner mit einem Label passend zu `os` löschen | `false` |
+| `runner_count` | Anzahl der zu löschenden Runner oder `all` für alle validierten Hetzner-Runner | `1` |
 | `runner_scope` | `repo` oder `org` | `org` |
 | `runner_group` | Runner-Gruppe (nur bei Scope `org`; bei `repo` nicht verwendet) | `Default` |
-| `runner_count` | Anzahl der zu löschenden Runner oder `all` für alle validierten Hetzner-Runner | `1` |
 
 ### Ablauf
 1. Erstellt für den ausgewählten Scope ein GitHub App Token.
 2. Lädt alle GitHub Runner per GitHub API.
-3. Filtert nur jene Runner, die ein Hetzner-Server-Label `server_id=` tragen.
+3. Filtert nur jene Runner, die ein Hetzner-Server-Label `server_id=` tragen, und optional zusätzlich nach dem `os`-Label.
 4. Validiert, dass Name, Server-ID und Zuordnung konsistent sind.
 5. Prüft bei einer festen Anzahl, ob genügend validierte Runner verfügbar sind; bei `all` werden alle validierten Runner ausgewählt.
 6. Wählt die Runner alphabetisch nach Runner-Namen aus und baut daraus eine Matrix mit Runner-Name, Server-ID und GitHub-Runner-ID.
@@ -151,6 +156,8 @@ Manuell per `workflow_dispatch` oder als wiederverwendbarer Workflow per `workfl
 
 ### Wichtig
 - Nur durch das Projekt verwaltete Runner werden gelöscht.
+- Bei aktiviertem `filter_by_os_label` werden nur Runner mit einem GitHub-Label gelöscht, das dem Wert von `os` entspricht (ohne Beachtung der Groß-/Kleinschreibung). Werden keine passenden Runner gefunden, schlägt der Workflow fehl.
+- Der Filter gilt auch beim wiederverwendbaren Workflow: Ein gezielt angegebener Runner muss dann ebenfalls das passende Label tragen.
 - Aktive Runner werden vor der Löschung in 60-Sekunden-Intervallen geprüft; solange ein Runner aktiv ist, wartet der Job.
 - `runner_count` muss eine positive Ganzzahl oder `all` sein. Eine feste Anzahl darf die Anzahl der validierten, verfügbaren Runner nicht überschreiten.
 - Ein Runner wird nur entfernt, wenn die Server- und GitHub-Zuordnung eindeutig ist.
