@@ -140,11 +140,13 @@ Manuell per `workflow_dispatch` oder als wiederverwendbarer Workflow per `workfl
 | `runner_scope` | `repo` oder `org` | `org` |
 | `runner_group` | Runner-Gruppe (nur bei Scope `org`; bei `repo` nicht verwendet) | `Default` |
 | `runner_count` | Anzahl der zu löschenden Runner oder `all` für alle validierten Hetzner-Runner | `1` |
+| `os` | GitHub-Label des Betriebssystems für die optionale Filterung | `ubuntu-24.04` |
+| `filter_by_os_label` | Nur Runner mit einem Label passend zu `os` löschen | `false` |
 
 ### Ablauf
 1. Erstellt für den ausgewählten Scope ein GitHub App Token.
 2. Lädt alle GitHub Runner per GitHub API.
-3. Filtert nur jene Runner, die ein Hetzner-Server-Label `server_id=` tragen.
+3. Filtert nur jene Runner, die ein Hetzner-Server-Label `server_id=` tragen, und optional zusätzlich nach dem `os`-Label.
 4. Validiert, dass Name, Server-ID und Zuordnung konsistent sind.
 5. Prüft bei einer festen Anzahl, ob genügend validierte Runner verfügbar sind; bei `all` werden alle validierten Runner ausgewählt.
 6. Wählt die Runner alphabetisch nach Runner-Namen aus und baut daraus eine Matrix mit Runner-Name, Server-ID und GitHub-Runner-ID.
@@ -154,6 +156,8 @@ Manuell per `workflow_dispatch` oder als wiederverwendbarer Workflow per `workfl
 
 ### Wichtig
 - Nur durch das Projekt verwaltete Runner werden gelöscht.
+- Bei aktiviertem `filter_by_os_label` werden nur Runner mit einem GitHub-Label gelöscht, das dem Wert von `os` entspricht (ohne Beachtung der Groß-/Kleinschreibung). Werden keine passenden Runner gefunden, schlägt der Workflow fehl.
+- Der Filter gilt auch beim wiederverwendbaren Workflow: Ein gezielt angegebener Runner muss dann ebenfalls das passende Label tragen.
 - Aktive Runner werden vor der Löschung in 60-Sekunden-Intervallen geprüft; solange ein Runner aktiv ist, wartet der Job.
 - `runner_count` muss eine positive Ganzzahl oder `all` sein. Eine feste Anzahl darf die Anzahl der validierten, verfügbaren Runner nicht überschreiten.
 - Ein Runner wird nur entfernt, wenn die Server- und GitHub-Zuordnung eindeutig ist.
