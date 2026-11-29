@@ -144,12 +144,14 @@ Manuell per `workflow_dispatch` oder als wiederverwendbarer Workflow per `workfl
 3. Filtert nur jene Runner, die ein Hetzner-Server-Label `server_id=` tragen.
 4. Validiert, dass Name, Server-ID und Zuordnung konsistent sind.
 5. Prüft bei einer festen Anzahl, ob genügend validierte Runner verfügbar sind; bei `all` werden alle validierten Runner ausgewählt.
-6. Wählt die Runner alphabetisch nach Runner-Namen aus und baut daraus eine Matrix mit `runner` und `server_id`.
-7. Löscht über `wydler/hcloud-self-hosted-github-runner` mit `mode: delete` die Server und GitHub Runner.
-8. Speichert Ergebnisse als Artefakte und fasst sie am Ende zusammen.
+6. Wählt die Runner alphabetisch nach Runner-Namen aus und baut daraus eine Matrix mit Runner-Name, Server-ID und GitHub-Runner-ID.
+7. Wartet, bis jeder ausgewählte GitHub Runner nicht mehr aktiv ist.
+8. Löscht über `wydler/hcloud-self-hosted-github-runner` mit `mode: delete` die Server und GitHub Runner.
+9. Speichert Ergebnisse als Artefakte und fasst sie am Ende zusammen.
 
 ### Wichtig
 - Nur durch das Projekt verwaltete Runner werden gelöscht.
+- Aktive Runner werden vor der Löschung in 60-Sekunden-Intervallen geprüft; solange ein Runner aktiv ist, wartet der Job.
 - `runner_count` muss eine positive Ganzzahl oder `all` sein. Eine feste Anzahl darf die Anzahl der validierten, verfügbaren Runner nicht überschreiten.
 - Ein Runner wird nur entfernt, wenn die Server- und GitHub-Zuordnung eindeutig ist.
 - Der Workflow dokumentiert die Lösch-Ergebnisse als Artefakte.

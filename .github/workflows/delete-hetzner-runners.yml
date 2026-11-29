@@ -275,6 +275,11 @@ jobs:
                 exit_with_failure "Runner name '$runner' is not valid for deletion."
               fi
 
+              # Read and validate the GitHub runner ID for the idle-status check.
+              runner_id=$(jq -er '.id | select(type == "number" and . > 0 and floor == .)' <<< "$runner_json") || {
+                exit_with_failure "Runner '$runner' has no valid GitHub runner ID."
+              }
+
               # Require exactly one server ID label on each managed runner.
               label_count=$(jq '[.labels[]? | select((.name? // "") | startswith("server_id="))] | length' <<< "$runner_json")
               if [[ "$label_count" != "1" ]]; then
@@ -312,8 +317,8 @@ jobs:
               fi
 
               # Add the verified runner/server pair to the deletion matrix.
-              matrix=$(jq -c --arg runner "$runner" --arg server_id "$server_id" \
-                '. + [{runner: $runner, server_id: $server_id}]' <<< "$matrix")
+              matrix=$(jq -c --arg runner "$runner" --arg server_id "$server_id" --argjson runner_id "$runner_id" \
+                '. + [{runner: $runner, server_id: $server_id, runner_id: $runner_id}]' <<< "$matrix")
             done <<< "$managed_runners"
           fi
 
@@ -387,6 +392,7 @@ jobs:
   delete:
     name: Delete and deregister runner
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     needs: collect
 
     if: ${{ needs.collect.outputs.matrix != '[]' }}
@@ -414,6 +420,43 @@ jobs:
           client-id: ${{ secrets.GH_APP_SHRHC_ID }}
           private-key: ${{ secrets.GH_APP_SHRHC_PRIVATE_KEY }}
           permission-administration: write
+
+      - name: Wait for runner to become idle
+        env:
+          GH_TOKEN: ${{ inputs.runner_scope == 'org' && steps.org-token.outputs.token || steps.repo-token.outputs.token }}
+          GH_OWNER: ${{ github.repository_owner }}
+          GH_REPOSITORY: ${{ github.repository }}
+          RUNNER_SCOPE: ${{ inputs.runner_scope }}
+          RUNNER_ID: ${{ matrix.runner_id }}
+          RUNNER_NAME: ${{ matrix.runner }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$RUNNER_SCOPE" == "org" ]]; then
+            runner_url="https://api.github.com/orgs/${GH_OWNER}/actions/runners/${RUNNER_ID}"
+          else
+            runner_url="https://api.github.com/repos/${GH_REPOSITORY}/actions/runners/${RUNNER_ID}"
+          fi
+
+          while true; do
+            runner_info=$(curl -fsSL --connect-timeout 10 --max-time 60 \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "X-GitHub-Api-Version: 2022-11-28" "$runner_url") || {
+                echo "::error::Could not check whether runner '$RUNNER_NAME' is idle."
+                exit 1
+              }
+            busy=$(jq -r 'if has("busy") and (.busy | type == "boolean") then .busy else error("busy must be boolean") end' <<< "$runner_info") || {
+              echo "::error::Could not read busy status for runner '$RUNNER_NAME'."
+              exit 1
+            }
+            if [[ "$busy" == "false" ]]; then
+              echo "::notice::Runner '$RUNNER_NAME' is idle; proceeding with deletion."
+              break
+            fi
+            echo "::notice::Runner '$RUNNER_NAME' is in use; waiting 60 seconds before checking again."
+            sleep 60
+          done
 
       - name: Delete Hetzner server and GitHub runner
         id: delete-runner
