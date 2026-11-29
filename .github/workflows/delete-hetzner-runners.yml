@@ -10,6 +10,25 @@ concurrency:
 "on":
   workflow_dispatch:
     inputs:
+      os:
+        type: choice
+        description: Operating system label to match when filtering
+        required: true
+        options:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-26.04
+        default: ubuntu-24.04
+      filter_by_os_label:
+        type: boolean
+        description: Only delete runners with a label matching the selected OS
+        required: true
+        default: false
+      runner_count:
+        type: string
+        description: Number of runners to delete, or 'all'
+        required: true
+        default: "1"
       runner_scope:
         type: choice
         description: Select scope for this runner
@@ -26,43 +45,12 @@ concurrency:
           - Default
           - Daniel-Hetzner
         default: 'Default'
-      runner_count:
-        type: string
-        description: Number of runners to delete, or 'all'
-        required: true
-        default: "1"
-      os:
-        type: choice
-        description: Operating system label to match when filtering
-        required: true
-        options:
-          - ubuntu-22.04
-          - ubuntu-24.04
-          - ubuntu-26.04
-        default: ubuntu-24.04
-      filter_by_os_label:
-        type: boolean
-        description: Only delete runners with a label matching the selected OS
-        required: true
-        default: false
   workflow_call:
     inputs:
       exact_runner:
         description: Require deletion of the supplied runner_name and server_id only.
         type: boolean
         required: true
-      runner_scope:
-        type: string
-        required: false
-        default: "org"
-      runner_group:
-        type: string
-        required: false
-        default: "Default"
-      runner_count:
-        type: string
-        required: false
-        default: "1"
       os:
         type: string
         required: false
@@ -71,6 +59,18 @@ concurrency:
         type: boolean
         required: false
         default: false
+      runner_count:
+        type: string
+        required: false
+        default: "1"
+      runner_scope:
+        type: string
+        required: false
+        default: "org"
+      runner_group:
+        type: string
+        required: false
+        default: "Default"
       runner_name:
         type: string
         required: false
